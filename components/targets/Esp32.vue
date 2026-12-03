@@ -108,6 +108,41 @@
             </label>
           </div>
           
+          <!-- Proximity OTA Notice -->
+          <div
+            v-if="isProximityOta"
+            class="flex flex-col p-4 mb-4 text-sm text-cyan-200 border border-cyan-700/80 rounded-lg bg-cyan-950/40"
+            role="alert"
+          >
+            <div class="flex items-start">
+              <Info class="flex-shrink-0 inline w-5 h-5 me-3 mt-0.5 text-cyan-400" />
+              <div class="space-y-1.5">
+                <p class="font-semibold text-cyan-100">
+                  nRF BLE Proximity OTA (USB config only; Peripheral BLE disabled)
+                </p>
+                <p>
+                  Keep <strong>Full Erase and Install</strong> (<code>0x0</code>) enabled when switching from stock Meshtastic to lay down the custom <code>fwstore</code> partition (<code>@ 0x230000</code>). Uncheck it for <strong><code>0x10000</code> update-only</strong> when upgrading an existing Proximity OTA install to preserve <code>spiffs</code> keys/NodeDB and staged payloads.
+                </p>
+                <p>
+                  Use
+                  <a
+                    href="https://github.com/tylerpieper/meshtastic-nrf-ble-proximity-ota/blob/feat/nrf-ble-proximity-ota/scripts/stage-proximity-ota.py"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline text-cyan-300 hover:text-cyan-200"
+                  >scripts/stage-proximity-ota.py</a>
+                  (pass <code>--partition-size {{ proximityOtaPartitionSize }}</code>; <code>0x5D0000</code> for 8 MB boards, default <code>0xDD0000</code> for 16 MB boards) — see the
+                  <a
+                    href="https://github.com/tylerpieper/meshtastic-nrf-ble-proximity-ota/blob/feat/nrf-ble-proximity-ota/.github/README.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline text-cyan-300 hover:text-cyan-200"
+                  >Proximity OTA README</a>.
+                </p>
+              </div>
+            </div>
+          </div>
+
           <!-- Warning Alert -->
           <div
             v-if="firmwareStore.$state.shouldCleanInstall"
@@ -232,6 +267,10 @@ watch(() => firmwareStore.$state.isFlashing, (isFlashing) => {
 })
 
 const partition = computed(() => {
+  const customDesc = firmwareStore.$state.flashingFileDescriptions?.[firmwareStore.$state.flashingIndex]
+  if (customDesc) {
+    return customDesc
+  }
   if (firmwareStore.$state.flashingIndex === 0) {
     return t('flash.esp32.partition_app')
   }
@@ -274,6 +313,16 @@ const canBundleWebUI = ref(false)
 const isNewFirmware = computed(() => {
   // Just check for *not* 2.5 firmware version for now
   return !firmwareStore.firmwareVersion.includes('2.5')
+})
+
+const isProximityOta = computed(() => {
+  const target = (deviceStore.$state.selectedTarget?.platformioTarget || '').toLowerCase()
+  const profile = (firmwareStore.$state.selectedFirmware?.profile || '').toLowerCase()
+  return target.startsWith('proximity-ota-') || profile.startsWith('proximity-ota')
+})
+
+const proximityOtaPartitionSize = computed(() => {
+  return deviceStore.$state.selectedTarget?.partitionScheme === '8MB' ? '0x5D0000' : '0xDD0000'
 })
 
 /** Which display builds this release published for the selected board. */

@@ -574,6 +574,12 @@ export const useFirmwareStore = defineStore('firmware', {
       this.clearState()
       // Restore MUI setting if it was enabled (for devices that support it)
       this.shouldInstallMui = currentMuiSetting
+      const deviceStore = useDeviceStore()
+      const isProximityOta = (firmware.profile || '').toLowerCase().startsWith('proximity-ota')
+        || (deviceStore.selectedTarget?.platformioTarget || '').toLowerCase().startsWith('proximity-ota-')
+      if (isProximityOta) {
+        this.shouldCleanInstall = true
+      }
       this.hasManifest = false
       this.manifest = undefined
       this.releaseManifest = undefined
@@ -744,9 +750,14 @@ export const useFirmwareStore = defineStore('firmware', {
       let partition = this.manifest.part.find(p => p.name === partName)
 
       // Some manifests use different partition names (e.g., 'app' instead of 'app0',
-      // 'flashApp' instead of 'app1'). Fall back to searching by OTA subtype.
+      // 'factory' on factory-only partition tables, or 'flashApp' instead of 'app1').
       if (!partition && partName === PARTITION_NAMES.APP0) {
-        partition = this.manifest.part.find(p => p.subtype === PARTITION_SUBTYPES.OTA_0)
+        partition = this.manifest.part.find(
+          p =>
+            p.subtype === PARTITION_SUBTYPES.OTA_0
+            || p.subtype === PARTITION_SUBTYPES.FACTORY
+            || p.name === PARTITION_NAMES.FACTORY,
+        )
       }
       if (!partition && partName === PARTITION_NAMES.APP1) {
         partition = this.manifest.part.find(p => p.subtype === PARTITION_SUBTYPES.OTA_1)
@@ -943,20 +954,22 @@ export const useFirmwareStore = defineStore('firmware', {
           console.error(`Could not find app0 file or partition offset in manifest`)
         }
 
-        // Find the OTA file (app1 partition)
-        let otaFile = this.findFileByPartName(PARTITION_NAMES.APP1)
-        if (!otaFile) {
-          otaFile = this.findOtaFileByConvention()
-        }
+        // Find the OTA file (app1 partition) if this partition table defines app1/ota_1
         const otaOffset = this.getPartitionOffset(PARTITION_NAMES.APP1)
-        if (otaFile && otaOffset !== undefined) {
-          const otaContent = await this.fetchBinaryContent(otaFile.name)
-          filesToFlash.push({ data: otaContent, address: otaOffset })
-          fileDescriptions.push('Flashing OTA')
-          console.log(`App1 (OTA): ${otaFile.name} at offset 0x${otaOffset.toString(16)}`)
-        }
-        else {
-          console.error(`Could not find app1 (OTA) file or partition offset in manifest`)
+        if (otaOffset !== undefined) {
+          let otaFile = this.findFileByPartName(PARTITION_NAMES.APP1)
+          if (!otaFile) {
+            otaFile = this.findOtaFileByConvention()
+          }
+          if (otaFile) {
+            const otaContent = await this.fetchBinaryContent(otaFile.name)
+            filesToFlash.push({ data: otaContent, address: otaOffset })
+            fileDescriptions.push('Flashing OTA')
+            console.log(`App1 (OTA): ${otaFile.name} at offset 0x${otaOffset.toString(16)}`)
+          }
+          else {
+            console.error(`Could not find app1 (OTA) file in manifest`)
+          }
         }
         
         this.flashingFileDescriptions = fileDescriptions
@@ -988,7 +1001,7 @@ export const useFirmwareStore = defineStore('firmware', {
               lastFileIndex = fileIndex
             }
             this.flashPercentDone = Math.round((written / total) * 100)
-            if (written === total) {
+            if (written === total && fileIndex === filesToFlash.length - 1) {
               this.isFlashing = false
               console.log('Done flashing!')
             }
@@ -1030,23 +1043,25 @@ export const useFirmwareStore = defineStore('firmware', {
           console.error('Could not find factory binary (.factory.bin) in manifest')
         }
 
-        // Find the OTA binary (app1 partition)
-        let otaFile = this.findFileByPartName(PARTITION_NAMES.APP1)
-        if (!otaFile) {
-          otaFile = this.findOtaFileByConvention()
-        }
+        // Find the OTA binary (app1 partition) if this partition table defines app1/ota_1
         const otaOffset = this.getPartitionOffset(PARTITION_NAMES.APP1)
-        if (otaFile && otaOffset !== undefined) {
-          const otaContent = await this.fetchBinaryContent(otaFile.name)
-          filesToFlash.push({ data: otaContent, address: otaOffset })
-          fileDescriptions.push('Flashing OTA app')
-          console.log(`OTA: ${otaFile.name} at offset 0x${otaOffset.toString(16)}`)
-        }
-        else {
-          console.error(`Could not find OTA file or partition offset for '${PARTITION_NAMES.APP1}' in manifest`)
+        if (otaOffset !== undefined) {
+          let otaFile = this.findFileByPartName(PARTITION_NAMES.APP1)
+          if (!otaFile) {
+            otaFile = this.findOtaFileByConvention()
+          }
+          if (otaFile) {
+            const otaContent = await this.fetchBinaryContent(otaFile.name)
+            filesToFlash.push({ data: otaContent, address: otaOffset })
+            fileDescriptions.push('Flashing OTA app')
+            console.log(`OTA: ${otaFile.name} at offset 0x${otaOffset.toString(16)}`)
+          }
+          else {
+            console.error(`Could not find OTA file for '${PARTITION_NAMES.APP1}' in manifest`)
+          }
         }
 
-        // Find the LittleFS/SPIFFS binary
+        // Find the LittleFS/SPIFFS binary if present in manifest (omitted on dual-spiffs layouts like Proximity OTA)
         let spiffsFile = this.findFileByPartName(PARTITION_NAMES.SPIFFS)
         if (!spiffsFile) {
           spiffsFile = this.findSpiffsFileByConvention()
@@ -1057,9 +1072,6 @@ export const useFirmwareStore = defineStore('firmware', {
           filesToFlash.push({ data: spiffsContent, address: spiffsOffset })
           fileDescriptions.push('Flashing filesystem')
           console.log(`SPIFFS: ${spiffsFile.name} at offset 0x${spiffsOffset.toString(16)}`)
-        }
-        else {
-          console.error(`Could not find SPIFFS file or partition offset for '${PARTITION_NAMES.SPIFFS}' in manifest`)
         }
         
         this.flashingFileDescriptions = fileDescriptions
@@ -1092,7 +1104,7 @@ export const useFirmwareStore = defineStore('firmware', {
               lastFileIndex = fileIndex
             }
             this.flashPercentDone = Math.round((written / total) * 100)
-            if (written === total && fileIndex > 1) {
+            if (written === total && fileIndex === filesToFlash.length - 1) {
               this.isFlashing = false
               console.log('Done flashing!')
             }

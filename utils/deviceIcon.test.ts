@@ -42,6 +42,17 @@ describe('deviceIcon utils', () => {
     })
   })
 
+  it('returns Proximity OTA badge with antenna emoji and OTA label', () => {
+    const badge = getDeviceBadge('proximity-ota-heltec-v4')
+    expect(badge).toEqual({
+      isSpicy: false,
+      isSolarXiao: false,
+      isProximityOta: true,
+      emoji: '📡',
+      label: 'OTA',
+    })
+  })
+
   it('returns null for standard non-spicy / non-solar devices', () => {
     expect(getDeviceBadge('heltec-v3')).toBeNull()
     expect(getDeviceBadge('station-g3')).toBeNull()

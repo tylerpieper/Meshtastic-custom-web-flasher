@@ -1,16 +1,27 @@
 export interface DeviceBadgeInfo {
   isSpicy: boolean
   isSolarXiao: boolean
+  isProximityOta?: boolean
   label?: string
   emoji: string
 }
 
 /**
- * Returns badge overlay information for special variants (Spicy and SolarXiao).
+ * Returns badge overlay information for special variants (Spicy, SolarXiao, and Proximity OTA).
  */
 export function getDeviceBadge(target?: string | null): DeviceBadgeInfo | null {
   if (!target) return null
   const normalized = target.toLowerCase()
+
+  if (normalized.startsWith('proximity-ota-')) {
+    return {
+      isSpicy: false,
+      isSolarXiao: false,
+      isProximityOta: true,
+      emoji: '📡',
+      label: 'OTA',
+    }
+  }
 
   if (normalized.includes('solarxiao')) {
     let label = ''

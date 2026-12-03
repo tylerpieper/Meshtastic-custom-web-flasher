@@ -17,6 +17,7 @@ export interface FirmwareManifestPartition {
 // Partition Subtype Constants
 export const PARTITION_SUBTYPES = {
   NVS: 'nvs',
+  FACTORY: 'factory',
   OTA: 'ota',
   OTA_0: 'ota_0',
   OTA_1: 'ota_1',
@@ -28,6 +29,7 @@ export const PARTITION_SUBTYPES = {
 export const PARTITION_NAMES = {
   NVS: 'nvs',
   OTADATA: 'otadata',
+  FACTORY: 'factory',
   APP0: 'app0',
   APP1: 'app1',
   SPIFFS: 'spiffs',

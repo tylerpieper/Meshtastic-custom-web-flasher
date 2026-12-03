@@ -324,6 +324,11 @@ export const useDeviceStore = defineStore('device', {
         firmwareStore.$state.shouldInstallMui = true
       }
 
+      // Default to Full Erase / Factory Install (0x0) when selecting a Proximity OTA board.
+      if ((target.platformioTarget || '').toLowerCase().startsWith('proximity-ota-')) {
+        firmwareStore.$state.shouldCleanInstall = true
+      }
+
       // First joint of the provisioning funnel (issue #403). The context sticks
       // to every later event in the session; the action makes "which board did
       // they pick" countable on its own — including for the ~half of visitors
